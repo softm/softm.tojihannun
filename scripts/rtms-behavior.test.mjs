@@ -22,7 +22,7 @@ function harness({snap=snapshot,respond=async()=>new Response(JSON.stringify({re
     fetch:async (url,options)=>{if(String(url).startsWith('./rtms-verified'))return {ok:true,json:async()=>snap};calls.push(String(url));return respond(url,options,calls.length);}};
   const instrumented=source.replace('  bindEvents();',`  renderTransactionView = () => {state.transactionItems = state.transactionView === 'nearby' ? state.transactionGroups.comparable : state.transactionGroups.items;};
   waitForRtms = async (ms,signal) => {if(signal?.aborted) throw abortError();};
-  window.testApi = {state, parseParcelArea, normalizeLot, parcelLot, parcelComplexNames, classifyBuildingTransactionType, recommendTransactionType, parseRtmsResponse, normalizeRtmsNodes, scopeTransactionItems, transactionMonths, loadTransactions: (force=false, allowInactive=false, options={}) => loadTransactions(force, allowInactive, {collectedOnly:false, ...options}), loadCollectedTransactions: loadTransactions, setParcel, refreshParcel, activate, fetchRtmsMonth, readMonthCache, saveMonthCache};
+  window.testApi = {state, parseParcelArea, normalizeLot, parcelLot, parcelComplexNames, classifyBuildingTransactionType, recommendTransactionType, parseRtmsResponse, normalizeRtmsNodes, scopeTransactionItems, transactionMonths, loadHistoricalTransactionCandidates, loadTransactions: (force=false, allowInactive=false, options={}) => loadTransactions(force, allowInactive, {collectedOnly:false, ...options}), loadCollectedTransactions: loadTransactions, setParcel, refreshParcel, activate, fetchRtmsMonth, readMonthCache, saveMonthCache};
   bindEvents();`);
   vm.runInNewContext(instrumented,context);
   const api=context.window.testApi;
@@ -60,6 +60,30 @@ test('a verified road-address complex name links another cadastral lot without c
   assert.equal(scoped.exact,false);assert.equal(scoped.complexCount,1);assert.equal(scoped.items.length,1);
   assert.equal(scoped.items[0].sameComplex,true);assert.equal(scoped.items[0].exact,false);
   assert.deepEqual(clean(scoped.complexLots),['213-21']);assert.equal(scoped.comparable.length,0);
+});
+test('withheld land lot becomes a medium candidate and stays out of exact analytics',()=>{
+  const {api}=harness();
+  const selected={id:'ungdo-63-1',pnu:'4421010100100630001',address:'충청남도 서산시 대산읍 웅도리 63-1',number:'63-1',landRegister:{base:{lndpclAr:1269,lndcgrCodeNm:'임야'},characteristic:{prposArea1Nm:'자연녹지지역'}}};
+  api.setParcel(selected);
+  const deals=[{date:'2019-10-24',month:'201910',amount:10500,area:1269,umdNm:'대산읍 웅도리',jibun:'',publicLot:'',locationDisclosure:'withheld',jimok:'임야',landUse:'자연녹지지역'}];
+  const scoped=api.scopeTransactionItems(deals,api.parseParcelArea(selected),'land');
+  assert.equal(scoped.items.length,0);assert.equal(scoped.candidates.length,1);assert.equal(scoped.comparable.length,0);
+  assert.equal(scoped.candidates[0].inferredConfidence,'medium');
+  assert.deepEqual(clean(scoped.candidates[0].inferredEvidence),['공개 지번 없음','면적 1,269㎡ 일치','지목 임야 일치','용도지역 자연녹지지역 일치']);
+});
+test('older candidates load only after the user action and keep the selected period unchanged',async()=>{
+  const {api,context}=harness({snap:{entries:[]}});
+  const selected={id:'ungdo-63-1',pnu:'4421010100100630001',address:'충청남도 서산시 대산읍 웅도리 63-1',number:'63-1',landRegister:{base:{lndpclAr:1269,lndcgrCodeNm:'임야'},characteristic:{prposArea1Nm:'자연녹지지역'}}};
+  api.setParcel(selected);api.state.transactionType='land';
+  const area=api.parseParcelArea(selected);
+  api.state.transactionSession={type:'land',area,period:'year-2026',months:['202601'],results:new Map(),snapshots:new Map(),failures:new Map(),availableStaticMonths:['201910','202601'],historicalCandidates:[],historicalCandidatesChecked:false,historicalCandidatesLoading:false,loading:false};
+  let lookups=0;
+  context.window.TojiStaticTrades={lookup:async()=>{lookups+=1;return {availableMonths:['201910','202601'],rows:[{dealYear:'2019',dealMonth:'10',dealDay:'24',dealAmount:10500,dealArea:1269,umdNm:'대산읍 웅도리',jibun:'',publicLot:'',locationDisclosure:'withheld',jimok:'임야',landUse:'자연녹지지역'}]};}};
+  assert.equal(api.state.transactionSession.historicalCandidates.length,0);
+  await api.loadHistoricalTransactionCandidates();
+  assert.equal(lookups,1);assert.equal(api.state.transactionSession.period,'year-2026');assert.deepEqual(api.state.transactionSession.months,['202601']);
+  assert.equal(api.state.transactionSession.historicalCandidatesChecked,true);assert.equal(api.state.transactionSession.historicalCandidates.length,1);
+  assert.equal(api.state.transactionSession.historicalCandidates[0].historicalCandidate,true);assert.equal(api.state.transactionSession.historicalCandidates[0].inferredConfidence,'medium');
 });
 test('saved and legacy all never schedule 251 months; explicit years remain available',()=>{
   const {api}=harness(); assert.equal(api.transactionMonths('all').length,0);assert.equal(api.transactionMonths('saved').length,0);
@@ -108,9 +132,9 @@ test('selecting 2019 infers the masked Ungdo-ri trade only after parcel facts ma
   assert.equal(api.state.transactionView,'nearby');assert.equal(api.state.transactionGroups.items.length,0);assert.equal(api.state.transactionGroups.comparable.length,1);
   assert.equal(api.state.transactionGroups.comparable[0].amount,10500);assert.equal(api.state.transactionGroups.comparable[0].area,1269);assert.equal(api.state.transactionGroups.undisclosedCount,1);
   api.refreshParcel({...ungdo,landRegister:{base:{lndpclAr:1269,lndcgrCodeNm:'임야'},characteristic:{prposArea1Nm:'자연녹지지역'}}});
-  assert.equal(api.state.transactionView,'parcel');assert.equal(api.state.transactionGroups.items.length,1);assert.equal(api.state.transactionGroups.comparable.length,0);
-  assert.equal(api.state.transactionGroups.items[0].exact,false);assert.equal(api.state.transactionGroups.items[0].inferred,true);assert.equal(api.state.transactionGroups.inferredCount,1);
-  assert.deepEqual(clean(api.state.transactionGroups.items[0].inferredEvidence),['마스킹 지번 6* ↔ 63-1','면적 1,269㎡ 일치','지목 임야 일치','용도지역 자연녹지지역 일치']);
+  assert.equal(api.state.transactionView,'parcel');assert.equal(api.state.transactionGroups.items.length,0);assert.equal(api.state.transactionGroups.candidates.length,1);assert.equal(api.state.transactionGroups.comparable.length,0);
+  assert.equal(api.state.transactionGroups.candidates[0].exact,false);assert.equal(api.state.transactionGroups.candidates[0].inferred,true);assert.equal(api.state.transactionGroups.candidates[0].inferredConfidence,'high');assert.equal(api.state.transactionGroups.inferredCount,1);
+  assert.deepEqual(clean(api.state.transactionGroups.candidates[0].inferredEvidence),['마스킹 지번 6* ↔ 63-1','면적 1,269㎡ 일치','지목 임야 일치','용도지역 자연녹지지역 일치']);
 });
 test('MOLIT quota code 22 also stops after one request',async()=>{
   const {api,calls,get}=harness({snap:{entries:[]},respond:async()=>new Response(JSON.stringify({response:{header:{resultCode:'22',resultMsg:'LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR'}}}))});get('#transactionRange').value='3';await api.loadTransactions();assert.equal(calls.length,1);assert.equal(api.state.transactionGroups.loading,false);assert.equal(api.state.transactionSession.failures.size,1);

@@ -242,7 +242,12 @@
   }
 
   function inferLandTransactionMatch(item, area, parcel = state.parcel) {
-    if (!area?.lot || !maskedLotMatches(item?.jibun, area.lot)) return null;
+    if (!area?.lot) return null;
+    const publicLot=String(item?.publicLot ?? item?.jibun ?? '').trim();
+    const disclosure=String(item?.locationDisclosure || (publicLot.includes('*') ? 'masked' : publicLot ? 'exact' : 'withheld'));
+    if (disclosure === 'exact' || (publicLot && !publicLot.includes('*'))) return null;
+    if (disclosure === 'district_only') return null;
+    if (disclosure === 'masked' && !maskedLotMatches(publicLot, area.lot)) return null;
     const register = parcel?.landRegister || {};
     const base = register.base || {};
     const ownership = register.ownership || {};
@@ -254,12 +259,13 @@
     if (!(parcelArea > 0) || !(Number(item?.area) > 0) || Math.abs(Number(item.area) - parcelArea) > tolerance) return null;
     if (!normalizedFact(category) || normalizedFact(category) !== normalizedFact(item?.jimok)) return null;
     if (!normalizedFact(landUse) || normalizedFact(landUse) !== normalizedFact(item?.landUse)) return null;
-    return [
-      `마스킹 지번 ${String(item.jibun).trim()} ↔ ${area.lot}`,
+    const confidence=disclosure === 'masked' ? 'high' : 'medium';
+    return {confidence,evidence:[
+      disclosure === 'masked' ? `마스킹 지번 ${publicLot} ↔ ${area.lot}` : '공개 지번 없음',
       `면적 ${formatNumber(parcelArea, 2)}㎡ 일치`,
       `지목 ${category} 일치`,
       `용도지역 ${landUse} 일치`
-    ];
+    ]};
   }
 
   function classifyBuildingTransactionType(parcel) {
@@ -519,7 +525,9 @@
         area,
         unitPrice: amount > 0 && area > 0 ? amount / area : 0,
         umdNm: field(node, ["umdNm", "법정동"]),
-        jibun: field(node, ["jibun", "지번"]),
+        jibun: field(node, ["publicLot", "jibun", "지번"]),
+        publicLot: field(node, ["publicLot", "jibun", "지번"]),
+        locationDisclosure: field(node, ["locationDisclosure"]) || (field(node, ["publicLot", "jibun", "지번"]).includes("*") ? "masked" : field(node, ["publicLot", "jibun", "지번"]) ? "exact" : "withheld"),
         buildingName: field(node, ["aptNm", "offiNm", "mhouseNm", "buildingNm", "houseType", "아파트", "단지", "연립다세대", "주택유형", "건물명"]),
         floor: field(node, ["floor", "층"]),
         buildingType: field(node, ["buildingType", "건물구분"]),
@@ -617,17 +625,17 @@
     const complexNames = ["apartment", "officetel", "rowHouse"].includes(type) ? parcelComplexNames() : new Set();
     const unique = regional.map((item) => {
       const exact = Boolean(area.emd && area.lot && normalizeLot(item.jibun) && normalizeLot(item.jibun) === area.lot);
-      const inferredEvidence = type === "land" && !exact ? inferLandTransactionMatch(item, area) : null;
-      const inferred = Boolean(inferredEvidence);
+      const inferredMatch = type === "land" && !exact ? inferLandTransactionMatch(item, area) : null;
+      const inferred = Boolean(inferredMatch);
       const complexName = normalizeComplexName(item.buildingName);
       const sameComplex = !exact && Boolean(complexName && complexNames.has(complexName));
-      return {...item, exact, inferred, inferredEvidence: inferredEvidence || [], sameComplex,
+      return {...item, exact, inferred, inferredConfidence:inferredMatch?.confidence || '', inferredEvidence: inferredMatch?.evidence || [], sameComplex,
         matchKind: exact ? "parcel" : inferred ? "inferred" : sameComplex ? "complex" : "comparison"};
     });
     const exact = unique.filter((item) => item.exact);
     const inferred = unique.filter((item) => item.inferred);
     const complex = unique.filter((item) => item.sameComplex);
-    const selected = unique.filter((item) => item.exact || item.inferred || item.sameComplex);
+    const selected = unique.filter((item) => item.exact || item.sameComplex);
     const parcelArea = selectedParcelArea();
     const comparable = type === "land" && parcelArea > 0
       ? unique.filter((item) => item.area >= parcelArea * .5 && item.area <= parcelArea * 2)
@@ -635,7 +643,9 @@
     return {
       scope: `${area.emd || `${area.sido} ${area.sgg}`.trim()} ${area.lot}`,
       exact: exact.length > 0,
+      exactCount: exact.length,
       inferredCount: inferred.length,
+      candidates: inferred.sort((a,b) => b.date.localeCompare(a.date)),
       complexCount: complex.length,
       complexName: complex[0]?.buildingName || "",
       complexLots: [...new Set(complex.map(item => normalizeLot(item.jibun)).filter(Boolean))],
@@ -1039,6 +1049,7 @@
           emd:area.emd,lot
         }}));
       },
+      onHistory:() => void loadHistoricalTransactionCandidates(),
       onReload:() => void loadTransactions(true), onStop:() => {state.transactionController?.abort();
         if(state.transactionSession){state.transactionSession.loading=false;state.transactionSession.error="조회 중단. 다시 불러오기로 재시도할 수 있습니다.";renderTransactionSession(state.transactionSession);}}});
   }
@@ -1133,7 +1144,7 @@
     }
     const scoped = scopeTransactionItems(allItems, session.area, session.type);
     if (!session.loading && !session.error && !session.viewManuallySelected) {
-      if (scoped.items.length) state.transactionView = "parcel";
+      if (scoped.items.length || scoped.candidates.length) state.transactionView = "parcel";
       else if (scoped.comparable.length) state.transactionView = "nearby";
     }
     const expected = sessionMonths(session);
@@ -1146,7 +1157,7 @@
       parcelIdentified: Boolean(session.area.lot),
       regionIdentified: Boolean(session.area.lawdCode && session.area.emd),
       identityError: Boolean(session.identityError),
-      autoNearby: state.transactionView === "nearby" && !session.viewManuallySelected && !scoped.items.length,
+      autoNearby: state.transactionView === "nearby" && !session.viewManuallySelected && !scoped.items.length && !scoped.candidates.length,
       comparable: scoped.comparable,
       savedOnly, directAnswered: Boolean(session.directAnswered), directSource: session.directSource || "",
       requestedMonths: expected.length, totalMonths: expected.length,
@@ -1158,11 +1169,39 @@
       coveredMonthKeys: expected.filter(month => covered.has(month)),
       staticLoaded: Boolean(session.staticLoaded), staticError: Boolean(session.staticError),
       degraded: Boolean(session.degraded), distributedError: session.distributedError || "",
+      availableStaticMonths:[...(session.availableStaticMonths || [])],
+      historicalCandidates:[...(session.historicalCandidates || [])],
+      historicalCandidatesChecked:Boolean(session.historicalCandidatesChecked),
+      historicalCandidatesLoading:Boolean(session.historicalCandidatesLoading),
+      historicalCandidatesError:session.historicalCandidatesError || "",
+      canLoadHistoricalCandidates:!savedOnly && !scoped.items.length && !scoped.candidates.length && !session.historicalCandidatesChecked &&
+        [...(session.availableStaticMonths || [])].some(month => !session.months.includes(month)),
       snapshotAt: session.snapshotAt, loading: session.loading, error: session.error,
       truncated: [...session.results.values()].some(value => value.truncated)
     };
     publishRepresentativeTradeSummary(state.transactionGroups);
     renderTransactionView();
+  }
+
+  async function loadHistoricalTransactionCandidates() {
+    const session=state.transactionSession;
+    if (!session || session.period === "saved" || session.historicalCandidatesLoading || session.historicalCandidatesChecked || !window.TojiStaticTrades) return;
+    session.historicalCandidatesLoading=true;session.historicalCandidatesError="";renderTransactionSession(session);
+    try {
+      const entry=await window.TojiStaticTrades.lookup(session.area,session.type,{includeNearby:true});
+      if (state.transactionSession !== session) return;
+      session.availableStaticMonths=[...(entry?.availableMonths || entry?.completeMonths || [])];
+      const selected=new Set(session.months);
+      const olderRows=(entry?.rows || []).filter(row=>!selected.has(`${row.dealYear}${String(row.dealMonth).padStart(2,"0")}`));
+      const scoped=scopeTransactionItems(normalizeRtmsNodes(olderRows,session.type),session.area,session.type);
+      session.historicalCandidates=scoped.candidates.map(item=>({...item,historicalCandidate:true}));
+      session.historicalCandidatesChecked=true;
+    } catch(error) {
+      if (state.transactionSession !== session) return;
+      session.historicalCandidatesError="과거 후보 자료를 확인하지 못했습니다. 다시 시도해 주세요.";
+    } finally {
+      if (state.transactionSession === session) {session.historicalCandidatesLoading=false;renderTransactionSession(session);}
+    }
   }
 
   async function loadTransactions(force = false, allowInactive = false, options = {}) {
@@ -1237,6 +1276,7 @@
           if (!current() || controller.signal.aborted) { if(current()){session.loading=false;renderTransactionSession(session);} return; }
           if (staticEntry) {
             session.staticLoaded = true;
+            session.availableStaticMonths = [...(staticEntry.availableMonths || staticEntry.completeMonths || [])];
             session.degraded = Boolean(staticEntry.degraded);
             session.distributedError = staticEntry.distributedError || "";
             session.snapshotAt = staticEntry.verifiedAt || session.snapshotAt;

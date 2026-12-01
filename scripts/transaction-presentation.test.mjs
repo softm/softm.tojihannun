@@ -26,7 +26,7 @@ test('successful transaction lookup has no redundant status summary or empty car
   const status=source.match(/status\.textContent=([^\n]+)/)?.[1];
   assert.ok(status);
   assert.doesNotMatch(status,/number\(items\.length\)|공개 지번 일치|비교 거래|취소 제외/);
-  assert.match(status,/확보한 수집 범위에서 해당 거래를 확인하지 못했습니다/);
+  assert.match(status,/확인한 공개자료에서 일치 거래를 찾지 못했습니다/);
   assert.match(status,/거래 정보를 불러오지 못했습니다/);
   assert.match(status,/거래 내역을 불러오는 중입니다/);
   const css=fs.readFileSync(new URL('../transaction-ui.css',import.meta.url),'utf8');
@@ -34,15 +34,17 @@ test('successful transaction lookup has no redundant status summary or empty car
 });
 test('status transitions preserve loading, failure and empty-result guidance',()=>{
   const assignment=source.match(/status\.textContent=[^\n]+/)[0];
-  const context={status:{},failed:false,partialStored:false,group:{loading:false},items:Array(36).fill({})};
+  const context={status:{dataset:{}},failed:false,partialStored:false,group:{loading:false,candidates:[]},items:Array(36).fill({})};
   const render=()=>{vm.runInNewContext(assignment,context);return context.status.textContent;};
   assert.equal(render(),'');
   context.group.loading=true;assert.match(render(),/불러오는 중/);
   context.group.loading=false;context.failed=true;assert.match(render(),/불러오지 못/);
   context.failed=false;assert.equal(render(),'');
-  context.items=[];assert.match(render(),/확보한 수집 범위에서 해당 거래를 확인하지 못/);
+  context.items=[];assert.match(render(),/확인한 공개자료에서 일치 거래를 찾지 못/);
   context.partialStored=true;assert.match(render(),/저장된 일부 기간/);
   context.partialStored=false;
+  context.group.candidates=[{}];assert.match(render(),/추정 후보가 있습니다/);
+  context.group.candidates=[];
   context.items=[{}];assert.equal(render(),'');
 });
 test('UI integration preserves the current transaction asset cache version',()=>{

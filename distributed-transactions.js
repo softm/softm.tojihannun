@@ -124,9 +124,12 @@
       if (norm(row.umdNm) !== norm(area.emd)) throw new Error('Distributed row legal dong mismatch');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date || '')) throw new Error('Invalid distributed contract date');
       const [year, month, day] = row.date.split('-');
+      const rawPublicLot=String(row.lot || row.jibun || '').trim();
+      const publicLot=row.exactLotPublic || rawPublicLot.includes('*') ? rawPublicLot : '';
+      const locationDisclosure=row.exactLotPublic?'exact':publicLot.includes('*')?'masked':row.locationScope==='district'?'district_only':'withheld';
       rows.push({
         dealYear:year, dealMonth:month, dealDay:day, dealAmount:row.amount,
-        umdNm:row.umdNm, jibun:row.exactLotPublic ? row.lot : '',
+        umdNm:row.umdNm, jibun:publicLot, publicLot, locationDisclosure, exactLotPublic:Boolean(row.exactLotPublic),
         mhouseNm:row.buildingName, buildingNm:row.buildingName,
         floor:row.floor, excluUseAr:row.exclusiveArea, buildingAr:row.buildingArea, landAr:row.landArea,
         dealArea:type === 'land' ? row.area : '', jimok:row.jimok, landUse:row.landUse,
@@ -204,6 +207,7 @@
 
     return {
       type, lawdCode:area.lawdCode, emd:area.emd, lot:area.lot,
+      availableMonths:[...new Set(covered)].sort(),
       completeMonths:[...new Set(covered)].filter(month => !months || months.includes(month)).sort(), rows,
       includesNearby:includeNearby, verifiedAt:index.updatedAt || region.updatedAt || catalog.generatedAt,
       source:'국토부 분산 수집 자료', storageShard:shard.id, fullHistoryComplete:false

@@ -42,14 +42,17 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date || '')) throw new Error('Invalid static contract date');
         const [year, month, day] = row.date.split('-');
         if (months && !months.includes(year + month)) continue;
+        const rawPublicLot=String(row.lot || row.jibun || '').trim();
+        const publicLot=row.exactLotPublic || rawPublicLot.includes('*') ? rawPublicLot : '';
+        const locationDisclosure=row.exactLotPublic?'exact':publicLot.includes('*')?'masked':row.locationScope==='district'?'district_only':'withheld';
         rows.push({dealYear:year,dealMonth:month,dealDay:day,dealAmount:row.amount,
-          umdNm:row.umdNm,jibun:row.exactLotPublic ? row.lot : '',mhouseNm:row.buildingName,buildingNm:row.buildingName,
+          umdNm:row.umdNm,jibun:publicLot,publicLot,locationDisclosure,exactLotPublic:Boolean(row.exactLotPublic),mhouseNm:row.buildingName,buildingNm:row.buildingName,
           floor:row.floor,excluUseAr:row.exclusiveArea,buildingAr:row.buildingArea,landAr:row.landArea,
           dealArea:type === 'land' ? row.area : '',jimok:row.jimok,landUse:row.landUse,dealingGbn:row.dealType,
           cdealDay:'',cdealType:'',sourceRecord:row.sourceId});
       }
     }
-    return {type,lawdCode:area.lawdCode,emd:area.emd,lot:area.lot,completeMonths:covered,rows,
+    return {type,lawdCode:area.lawdCode,emd:area.emd,lot:area.lot,availableMonths:[...(index.coverage?.[stream] || [])],completeMonths:covered,rows,
       includesNearby:includeNearby,verifiedAt:index.updatedAt,source:'국토부 수집 정적자료',fullHistoryComplete:false};
   }
   async function lookup(area, type, options = {}) {

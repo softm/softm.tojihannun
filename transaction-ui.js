@@ -154,6 +154,12 @@
       $('transactionChartToggle').open=true;
     }
     mountPriceControls();
+    if (!$('transactionCandidateSection')) {
+      const details=document.createElement('details');
+      details.id='transactionCandidateSection';details.className='trade-candidate-section';
+      details.innerHTML='<summary><span>추정 후보</span><strong id="transactionCandidateCount"></strong></summary><p id="transactionCandidateNotice"></p><div id="transactionCandidateList" class="trade-candidate-list"></div><button id="transactionHistoryCandidates" class="trade-history-candidates" type="button">전체 수집기간 후보 확인</button>';
+      $('transactionStats').after(details);
+    }
     panel.dataset.chartInitialized='true';
     if (!$('transactionPagination')) {
       const pagination=document.createElement('nav');
@@ -171,6 +177,7 @@
     $('transactionChartToggle')?.setAttribute('open','');
     if ($('transactionAreaFilters')) $('transactionAreaFilters').replaceChildren();
     if($('transactionChartToggle'))$('transactionChartToggle').hidden=true;
+    if($('transactionCandidateSection'))$('transactionCandidateSection').hidden=true;
     $('transactionEmpty')?.remove();$('transactionSortRow')?.remove();
     for(const id of ['transactionPricingControls','transactionPriceContext','transactionInsight'])if($(id))$(id).hidden=true;
     $('refreshTransactions').disabled=false;panel.removeAttribute('aria-busy');
@@ -218,7 +225,7 @@
     });
     $('transactionListCount').textContent=items.length
       ? `총 ${number(items.length)}건 · ${number(paging.firstIndex+1)}–${number(paging.lastIndex)}건 표시`
-      : '확인된 거래 0건';
+      : '일치 거래 미확인';
     const nav=$('transactionPagination');
     nav.replaceChildren();
     nav.hidden=paging.totalPages<=1 || !items.length;
@@ -246,10 +253,32 @@
     $('transactionListSection').hidden=items.length<=1;
     if($('transactionSortRow'))$('transactionSortRow').hidden=items.length<=1;
   }
+  function renderCandidates(group,onHistory){
+    const section=$('transactionCandidateSection');if(!section)return;
+    const candidates=[...(group.candidates||[]),...(group.historicalCandidates||[])];
+    const canHistory=Boolean(group.canLoadHistoricalCandidates&&!group.historicalCandidatesChecked);
+    section.hidden=!candidates.length&&!canHistory&&!group.historicalCandidatesChecked&&!group.historicalCandidatesError;if(section.hidden)return;
+    const defaultOpenKey=`${group.scope||''}|${group.exactCount||0}|${candidates.length}`;
+    if(section.dataset.defaultOpenKey!==defaultOpenKey){
+      section.dataset.defaultOpenKey=defaultOpenKey;
+      section.open=!group.exactCount&&Boolean(candidates.length);
+    }
+    $('transactionCandidateCount').textContent=candidates.length?`${number(candidates.length)}건 · 확정 거래 아님`:'선택기간 후보 없음';
+    $('transactionCandidateNotice').textContent=group.historicalCandidatesError || (candidates.length
+      ?'면적·지목·용도지역 등 공개 조건이 일치하는 거래입니다. 선택 필지의 확정 거래가 아니며 차트와 대표가격에는 포함하지 않습니다.'
+      :group.historicalCandidatesChecked?'전체 수집기간의 공개자료에서도 조건이 모두 일치하는 후보를 찾지 못했습니다. 거래가 없다는 뜻은 아닙니다.':'선택한 조회기간에서는 후보를 찾지 못했습니다. 저장된 과거 자료를 사용자가 요청할 때만 추가 확인합니다.');
+    $('transactionCandidateList').innerHTML=candidates.map(item=>{
+      const confidence=item.inferredConfidence==='high'?'높음':'보통';
+      const historical=item.historicalCandidate?'<span class="trade-candidate-history">선택기간 이전</span>':'';
+      return `<article class="trade-candidate-card"><div class="trade-candidate-top"><time datetime="${esc(item.date)}">${esc(text(item.date).replaceAll('-','.'))}</time><strong>${esc(money(item.amount))}</strong></div><div class="trade-candidate-badges"><span class="trade-candidate-confidence ${item.inferredConfidence==='high'?'high':'medium'}">신뢰도 ${confidence}</span>${historical}</div><p>${esc((item.inferredEvidence||[]).join(' · '))}</p><small>거래면적 ${esc(number(item.area,2))}㎡${item.jimok?' · '+esc(item.jimok):''}${item.landUse?' · '+esc(item.landUse):''}</small></article>`;
+    }).join('');
+    const button=$('transactionHistoryCandidates');button.hidden=!canHistory;button.disabled=Boolean(group.historicalCandidatesLoading);
+    button.textContent=group.historicalCandidatesLoading?'과거 후보 확인 중…':'전체 수집기간 후보 확인';button.onclick=()=>onHistory?.();
+  }
   function render(props) {
     const panel=mount();if(!panel)return;
     current=props;
-    const {group,definition,view,type,period,onView,onReload,onStop}=props;
+    const {group,definition,view,type,period,onView,onReload,onStop,onHistory}=props;
     const key=[group.scope,type,period,view].join('|');
     if(key!==lastKey){lastKey=key;currentPage=1;order='date-desc';selectedArea='all';areaSelectionManual=false;priceMode=type==='land'?'sqm':'total';}
     const nearby=view==='nearby', allItems=nearby?group.comparable:group.items;
@@ -266,7 +295,7 @@
     const scope=$('transactionScopeSwitch');
     if(scope){
       scope.className='transaction-scope-switch';scope.replaceChildren();
-      for(const [mode,label,list]of[['parcel',group.inferredCount?'해당 지번·추정 포함':group.complexCount?'해당 지번·동일 단지':'해당 지번',group.items],['nearby','같은 법정동 비교',group.comparable]]){
+      for(const [mode,label,list]of[['parcel',group.candidates?.length?'해당 지번·후보 별도':group.complexCount?'해당 지번·동일 단지':'해당 지번',group.items],['nearby','같은 법정동 비교',group.comparable]]){
         const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(view===mode));
         b.disabled=group.regionIdentified===false || (mode==='parcel' && group.parcelIdentified===false);
         const unavailable=group.regionIdentified===false?' · 지역 미확인':mode==='parcel'&&group.parcelIdentified===false?' · 지번 미확인':'';
@@ -276,7 +305,7 @@
     }
     const disclosure=$('transactionDisclosure');
     if(disclosure){
-      const inferredNotice=group.inferredCount?`면적·지목·용도지역·마스킹 지번이 모두 일치한 ${number(group.inferredCount)}건을 추정 거래로 표시합니다. 공개 지번이 가려져 있어 해당 필지 거래로 확정할 수 없습니다.`:'';
+      const inferredNotice=group.inferredCount?`공개 조건이 일치하는 추정 후보 ${number(group.inferredCount)}건을 확정 거래와 분리해 표시합니다. 공개 지번이 가려졌거나 제공되지 않아 해당 필지 거래로 확정할 수 없습니다.`:'';
       const complexNotice=group.complexCount?`${group.complexName||'같은 건물명'}의 동일 단지 거래 ${number(group.complexCount)}건을 함께 표시합니다. 공개 지번 ${group.complexLots?.join(', ')||'미확인'}이며 선택 필지 직접 거래와 구분됩니다.`:'';
       disclosure.hidden=!nearby&&!group.undisclosedCount&&!complexNotice&&!inferredNotice;
       disclosure.textContent=nearby?(group.autoNearby?'해당 지번·동일 단지 거래를 확인하지 못해 같은 법정동 비교를 표시합니다. 선택 필지의 거래나 거리순 주변 거래가 아닙니다.':'같은 법정동의 비교 자료입니다. 선택 필지의 거래나 거리순 주변 거래가 아닙니다.'):(inferredNotice||complexNotice||`같은 법정동 ${number(group.undisclosedCount)}건은 지번 식별이 불가능해 해당 필지 거래에 포함하지 않았습니다.`);
@@ -289,8 +318,9 @@
       else if(failed){const retry=document.createElement('button');retry.type='button';retry.textContent='다시 불러오기';retry.onclick=onReload;paging.append(retry);}
     }
     const status=$('transactionStatus');
-    status.dataset.tone=failed?'error':group.loading?'loading':items.length?'success':'';
-    status.textContent=group.identityError?group.error:failed?'거래 정보를 불러오지 못했습니다. 다시 시도해 주세요.':group.loading?'거래 내역을 불러오는 중입니다.':items.length?'':partialStored?'저장된 일부 기간의 자료만 확인했습니다. 실제 거래가 없다는 뜻은 아닙니다.':'확보한 수집 범위에서 해당 거래를 확인하지 못했습니다. 실제 거래가 없다는 뜻이 아닙니다.';
+    status.dataset.tone=failed?'error':group.loading?'loading':items.length||group.candidates?.length?'success':'';
+    status.textContent=group.identityError?group.error:failed?'거래 정보를 불러오지 못했습니다. 다시 시도해 주세요.':group.loading?'거래 내역을 불러오는 중입니다.':items.length?'':group.candidates?.length?'확정 거래는 확인하지 못했지만 조건이 일치하는 추정 후보가 있습니다.':partialStored?'저장된 일부 기간의 자료만 확인했습니다. 실제 거래가 없다는 뜻은 아닙니다.':'확인한 공개자료에서 일치 거래를 찾지 못했습니다.';
+    renderCandidates(group,onHistory);
     const priceModel=pricing.model(items,{metric:priceMode,type,areaKind:definition.areaKind,scope:displayScope,selectedArea,options,coveredMonthKeys:group.coveredMonthKeys||[],allPeriod:period==='saved'});
     $('transactionPriceContext').hidden=!items.length;
     $('transactionInsight').hidden=!items.length;
