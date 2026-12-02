@@ -65,7 +65,7 @@
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
     <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" /><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css" /></noscript>
-    <link rel="stylesheet" href="./styles.css?v=20261120.8" />
+    <link rel="stylesheet" href="./styles.css?v=20261202.1" />
     <link rel="stylesheet" href="./market-data.css?v=20261110.5" />
     <link rel="stylesheet" href="./districts.css?v=20261120.3" />
     <link rel="stylesheet" href="./transaction-ui.css?v=20261126.1" />
@@ -149,7 +149,7 @@
           </div>
         </header>
 
-        <div class="search-wrap">
+        <div class="search-wrap" id="searchWrap" aria-hidden="false">
         <div class="on-site-action-row">
           <button type="button" id="onSiteInfoButton" aria-label="내가 서 있는 위치의 토지 정보 보기" aria-busy="false" title="GPS 위치의 필지를 찾아 상세정보를 표시합니다">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -164,6 +164,11 @@
           </form>
           <div class="search-suggestions" id="searchSuggestions" role="listbox" aria-label="검색 결과"></div>
         </div>
+
+        <button class="search-launcher" id="searchLauncher" type="button" aria-label="주소·지번 검색 열기" aria-controls="searchForm" aria-expanded="true" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <span>주소·지번 검색</span>
+        </button>
 
         <div class="map-mode-control" role="group" aria-label="지도 유형">
           <button class="active" type="button" data-map-mode="normal">일반</button>
@@ -670,7 +675,7 @@
     <script defer src="./transaction-price-context.js?v=20261117.13"></script>
     <script defer src="./transaction-ui.js?v=20261126.1"></script>
     <script defer src="./market-data.js?v=20261126.1"></script>
-    <script defer src="./app.js?v=20261120.3"></script>
+    <script defer src="./app.js?v=20261202.1"></script>
     <script defer src="./districts-core.js?v=20261108.1"></script>
     <script defer src="./districts.js?v=20261120.1"></script>
     <script type="module" src="./account.js?v=20261119.1"></script>

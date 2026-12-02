@@ -253,6 +253,8 @@ async function handleMapClick(event) {
     return;
   }
   if (state.loadingParcel) return;
+  setSearchOverlayOpen(false);
+  mainSheetCollapse(true);
   const lonLat = toLonLat(event.coordinate);
   await inspectParcel(lonLat, null);
 }
@@ -656,6 +658,7 @@ async function selectSearchResult(result) {
   if (!result) return;
   $("#searchInput").value = result.category === "place" ? result.title : result.address;
   $("#searchSuggestions").classList.remove("show");
+  setSearchOverlayOpen(false);
   setMapMode("cadastral", false);
   mainSheetCollapse(true);
   map.getView().animate({center: fromLonLat([result.lon, result.lat]), zoom: 18, duration: 550});
@@ -721,6 +724,7 @@ async function openSharedParcelFromUrl() {
   if (!result) return;
   sharedParcelOpened = true;
   $("#searchInput").value = result.address;
+  setSearchOverlayOpen(false);
   setMapMode("cadastral", false);
   mainSheetCollapse(true);
   map.getView().setCenter(fromLonLat([result.lon, result.lat]));
@@ -2099,6 +2103,8 @@ function setDirectionsMenuOpen(open, restoreFocus = false) {
 
 function openDetail(record) {
   if (!record) return;
+  setSearchOverlayOpen(false);
+  mainSheetCollapse(true);
   const detailSheet = $("#detailSheet");
   detailSheetCollapse(false);
   detailSheet.scrollTop = 0;
@@ -2396,6 +2402,8 @@ const sheetDragHandle = $("#sheetDragHandle");
 const detailSheetElement = $("#detailSheet");
 const detailDragHandle = $("#detailDragHandle");
 const mobileDetailMedia = window.matchMedia("(max-width: 720px)");
+const searchWrapElement = $("#searchWrap");
+const searchLauncherElement = $("#searchLauncher");
 const searchInputElement = $("#searchInput");
 let sheetDragState = null;
 let suppressSheetHandleClick = false;
@@ -2425,6 +2433,21 @@ function syncSearchKeyboardSheet() {
   const keyboardOpen = keyboardGap > Math.max(120, searchFocusViewportHeight * 0.18);
   if (keyboardOpen) searchKeyboardSeen = true;
   setSearchKeyboardSheetHidden(keyboardOpen || !searchKeyboardSeen);
+}
+
+function setSearchOverlayOpen(open, {focus = false} = {}) {
+  const shouldOpen = Boolean(open);
+  searchWrapElement.hidden = !shouldOpen;
+  searchWrapElement.setAttribute("aria-hidden", String(!shouldOpen));
+  searchLauncherElement.hidden = shouldOpen;
+  searchLauncherElement.setAttribute("aria-expanded", String(shouldOpen));
+  if (!shouldOpen) {
+    $("#searchSuggestions").classList.remove("show");
+    searchInputElement.blur();
+    setSearchKeyboardSheetHidden(false);
+    return;
+  }
+  if (focus) requestAnimationFrame(() => searchInputElement.focus({preventScroll: true}));
 }
 
 function mainSheetCollapse(collapsed) {
@@ -2536,6 +2559,12 @@ $("#searchForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const hasResults = await performSearch($("#searchInput").value);
   if (hasResults && window.matchMedia("(max-width: 720px)").matches) mainSheetCollapse(true);
+});
+
+searchLauncherElement.addEventListener("click", () => {
+  closeDetail();
+  mainSheetCollapse(false);
+  setSearchOverlayOpen(true, {focus: true});
 });
 
 // Move the discovery panel fully below the viewport while the mobile search keyboard is open.
@@ -2668,6 +2697,7 @@ $("#onSiteInfoButton").addEventListener("click", () => {
         return;
       }
       setMapMode("cadastral", false);
+      setSearchOverlayOpen(false);
       mainSheetCollapse(true);
       map.getView().animate({center: fromLonLat(lonLat), zoom: 18, duration: 500});
       $("#mapStatus").textContent = accuracy ? `현재 위치 ±${accuracy}m · 필지 조회 중` : "현재 위치의 필지 조회 중";
@@ -2691,6 +2721,8 @@ $("#onSiteInfoButton").addEventListener("click", () => {
 });
 
 $("#favoritesButton").addEventListener("click", () => {
+  closeDetail();
+  setSearchOverlayOpen(false);
   state.filter = "favorite";
   $$(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip.dataset.filter === "favorite"));
   mainSheetCollapse(false);
@@ -2891,7 +2923,10 @@ compareDialog.addEventListener("click", (event) => {
 });
 
 const infoDialog = $("#infoDialog");
-$("#helpButton").addEventListener("click", () => infoDialog.showModal());
+$("#helpButton").addEventListener("click", () => {
+  $("#searchSuggestions").classList.remove("show");
+  infoDialog.showModal();
+});
 $("#dialogClose").addEventListener("click", () => infoDialog.close());
 $("#dialogConfirm").addEventListener("click", () => infoDialog.close());
 $("#mapRetry").addEventListener("click", initMap);
@@ -2904,6 +2939,7 @@ $("#brandButton").addEventListener("click", () => {
   $("#searchInput").placeholder = "도로명, 지번 또는 건물명 검색";
   $$(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip.dataset.filter === "all"));
   mainSheetCollapse(false);
+  setSearchOverlayOpen(true);
   setMapMode("normal", false);
   map?.getView().animate({center: fromLonLat([126.978, 37.5665]), zoom: 12, duration: 450});
   render();
@@ -2913,6 +2949,14 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if ($("#directionsMenu").classList.contains("open")) {
     setDirectionsMenuOpen(false, true);
+    return;
+  }
+  if ($("#searchSuggestions").classList.contains("show")) {
+    $("#searchSuggestions").classList.remove("show");
+    return;
+  }
+  if (!searchWrapElement.hidden) {
+    setSearchOverlayOpen(false);
     return;
   }
   if ($("#detailSheet").classList.contains("open")) closeDetail();
