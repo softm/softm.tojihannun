@@ -2379,22 +2379,8 @@ function buildParcelShareUrl(record) {
 async function shareParcel(record) {
   const url = buildParcelShareUrl(record);
   if (!url) return showToast("공유할 필지 위치가 없습니다.");
-  const data = {
-    title: `${record.address || "선택한 필지"} | 토지한눈`,
-    text: "토지 위치와 공개정보를 확인해 보세요.",
-    url
-  };
-  try {
-    if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
-      await navigator.share(data);
-      showToast("필지 정보를 공유했어요.");
-      return;
-    }
-  } catch (error) {
-    if (error?.name === "AbortError") return;
-  }
-  const copied = await copyToClipboard(url);
-  showToast(copied ? "공유 링크를 복사했어요." : "공유 링크를 복사하지 못했어요.");
+  const {openLinkActions} = await import("./link-actions-0.4.46.js");
+  openLinkActions(document, {title: `${record.address || "선택한 필지"} | 토지한눈`, url: String(url)});
 }
 
 const mainSheetElement = $("#mainSheet");
