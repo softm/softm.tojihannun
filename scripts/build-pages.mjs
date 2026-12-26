@@ -32,6 +32,7 @@ const publicFiles = [
   "privacy.html",
   "sources.html",
   "privacy.css",
+  "link-actions-0.4.46.js",
   "app.js",
   "styles.css",
   "market-data.js",
