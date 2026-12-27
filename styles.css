@@ -693,3 +693,11 @@ button { color: inherit; }
   .map-controls .zoom-controls { margin-top: 0; }
   .map-status { top: 418px; }
 }
+
+/* softm/hannun-map-web v0.4.49 · b19fe4d88fd69ad1fbbc5f90716c22fd65f4dc9d · src/ui.css (host selectors) */
+#locateButton svg{color:var(--hn-locate-color,#1565c0)}
+#zoomIn,#zoomOut{color:var(--hn-zoom-color,#334e68)}
+@media(max-width:1000px){
+.zoom-controls > button{flex-shrink:0;min-width:44px;min-height:44px;box-sizing:border-box}
+@media(max-width:720px){.map-controls{top:min(510px,calc(100vh - 160px));top:min(510px,calc(100dvh - 160px - env(safe-area-inset-bottom)));right:max(8px,env(safe-area-inset-right))}}#locateButton svg{stroke:currentColor}
+}
