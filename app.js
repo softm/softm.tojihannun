@@ -111,6 +111,23 @@ function selectionStyleForMode() {
   return state.mapMode === "normal" ? normalSelectionStyle : imagerySelectionStyle;
 }
 
+let parcelRecovery,parcelReason,parcelRetry;
+function loadParcelRecovery(){
+ return parcelRecovery??=import('./region-fallback-0.4.56.js').then(({createRegionFallback})=>createRegionFallback({
+  site:'tojihannun',host:$('#vworldMap'),
+  read:()=>{const view=map.getView(),[lng,lat]=toLonLat(view.getCenter());return {lat,lng,zoom:view.getZoom()}},
+  retry:()=>parcelRetry(),help:()=>import('./location-help-0.4.55.js').then(m=>m.showLocationHelp(parcelReason,{retry:parcelRetry})),
+  move:({lat,lng,zoom,label})=>{searchFit?.cancel();map.getView().setCenter(fromLonLat([lng,lat]));map.getView().setZoom(zoom);$('#mapStatus').textContent=label+' · 필지 미선택'}
+ }))
+}
+function parcelFailed(reason,retry,token,auto=false){
+ parcelReason=reason;parcelRetry=retry;
+ void loadParcelRecovery().then(async v=>{
+  const attempt=await token;
+  if(!map||state.selectedId||(auto&&(state.searchResults.length||location.search)))return;
+  v.restore(attempt)
+ }).catch(()=>{})
+}
 function initMap() {
   window.TojihannunStartup?.update?.("지도를 연결하고 있어요", 76);
   if (map) map.setTarget(undefined);
@@ -175,7 +192,8 @@ function initMap() {
   });
 
   // Start near the visitor without identifying or selecting a cadastral parcel.
-  // A denied/unavailable location leaves the default overview map intact.
+  const autoToken=loadParcelRecovery().then(v=>v.begin()).catch(()=>null);
+  const fail=error=>parcelFailed(error,()=>$('#locateButton').click(),autoToken,true);
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(({coords}) => {
       if (!map || state.selectedId || state.searchResults.length) return;
@@ -183,8 +201,8 @@ function initMap() {
       if (!position.every(Number.isFinite)) return;
       map.getView().animate({center: fromLonLat(position), zoom: 14, duration: 550});
       $("#mapStatus").textContent = "현재 위치 주변 · 필지 미선택";
-    }, () => {}, {enableHighAccuracy: false, maximumAge: 300000, timeout: 8000});
-  }
+    }, fail, {enableHighAccuracy: false, maximumAge: 300000, timeout: 8000});
+  }else fail({reason:"unsupported"});
 
   map.once("rendercomplete", () => {
     $("#mapLoading").hidden = true;
@@ -2654,7 +2672,8 @@ $("#zoomOut").addEventListener("click", () => map?.getView().animate({zoom: Math
 
 // Map-only current position: keep the original compact control independent of parcel lookup.
 $("#locateButton").addEventListener("click", () => {
-  if (!navigator.geolocation) { void import('./location-help-0.4.55.js').then(({showLocationHelp})=>showLocationHelp({reason:'unsupported'},{retry:()=>$("#locateButton").click()})).catch(()=>{}); return showToast("현재 위치를 사용할 수 없는 환경입니다."); }
+  const token=loadParcelRecovery().then(v=>v.begin()).catch(()=>null);
+  if (!navigator.geolocation) { parcelFailed({reason:'unsupported'},()=>$("#locateButton").click(),token); return showToast("현재 위치를 사용할 수 없는 환경입니다."); }
   const button = $("#locateButton");
   if (button.disabled) return;
   button.disabled = true;
@@ -2673,14 +2692,15 @@ $("#locateButton").addEventListener("click", () => {
     button.disabled = false;
     button.classList.remove("locating");
     button.setAttribute("aria-busy", "false");
-    void import('./location-help-0.4.55.js').then(({showLocationHelp})=>showLocationHelp(error,{retry:()=>$("#locateButton").click()})).catch(()=>{});
+    parcelFailed(error,()=>$("#locateButton").click(),token);
     showToast(error?.code === 1 ? "위치 권한을 허용해 주세요." : "현재 위치를 확인하지 못했어요.");
   }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 15000});
 });
 
 // Dedicated on-site action: locate the parcel beneath the user and open its details.
 $("#onSiteInfoButton").addEventListener("click", () => {
-  if (!navigator.geolocation) { void import('./location-help-0.4.55.js').then(({showLocationHelp})=>showLocationHelp({reason:'unsupported'},{retry:()=>$("#onSiteInfoButton").click()})).catch(()=>{}); return showToast("현재 위치를 사용할 수 없는 환경입니다."); }
+  const token=loadParcelRecovery().then(v=>v.begin()).catch(()=>null);
+  if (!navigator.geolocation) { parcelFailed({reason:'unsupported'},()=>$("#onSiteInfoButton").click(),token); return showToast("현재 위치를 사용할 수 없는 환경입니다."); }
   if (locatingUser) return;
   const button = $("#onSiteInfoButton");
   const label = button.querySelector(".on-site-action-label");
@@ -2725,7 +2745,7 @@ $("#onSiteInfoButton").addEventListener("click", () => {
       2: "현재 위치를 확인할 수 없어요. GPS와 네트워크를 확인해 주세요.",
       3: "현재 위치 확인 시간이 초과됐어요. 다시 시도해 주세요."
     };
-    void import('./location-help-0.4.55.js').then(({showLocationHelp})=>showLocationHelp(error,{retry:()=>$("#onSiteInfoButton").click()})).catch(()=>{});
+    parcelFailed(error,()=>$("#onSiteInfoButton").click(),token);
     showToast(messages[error?.code] || "현재 위치를 확인하지 못했어요.");
     finish();
   }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 15000});
