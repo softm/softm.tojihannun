@@ -10,7 +10,7 @@ const publicFiles = [
   "icon-192.png",
   "icon-512.png",
   "apple-touch-icon.png",
-  "hannun-pwa.js",
+  "shell-update-0.4.57.js","hannun-pwa.js",
   "hannun-pwa.css",
   "sw.js",
   "vendor/echarts-toji.min.js",
@@ -90,3 +90,24 @@ fs.writeFileSync(
 );
 
 console.log(`GitHub Pages artifact created: ${publicFiles.length + 1} files`);
+
+// Version UI assets independently of scheduled data snapshots.
+{
+  const io = await import('node:fs/promises');
+  const {createHash} = await import('node:crypto');
+  const digest = createHash('sha256');
+  const dist = new URL('../dist/',import.meta.url);
+  const visit = async base => {
+    const entries = await io.readdir(new URL(base,dist),{withFileTypes:true});
+    for (const e of entries.sort((a,b)=>a.name.localeCompare(b.name))) {
+      const name = base + e.name;
+      if (e.isDirectory() && ['js','css','lib','shared'].includes(e.name)) await visit(name+'/');
+      if (e.isFile() && /\.(?:html|css|m?js)$/.test(name) && !name.endsWith('runtime-config.js'))
+        digest.update(name+'\0').update(await io.readFile(new URL(name,dist)));
+    }
+  };
+  await visit('');
+  const worker = new URL('sw.js',dist);
+  const body = await io.readFile(worker,'utf8');
+  await io.writeFile(worker,body.replace('auto057', 'auto057-'+digest.digest('hex').slice(0,16)));
+}
