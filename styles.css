@@ -701,3 +701,7 @@ button { color: inherit; }
 .zoom-controls > button{flex-shrink:0;min-width:44px;min-height:44px;box-sizing:border-box}
 @media(max-width:720px){.map-controls{top:min(510px,calc(100vh - 160px));top:min(510px,calc(100dvh - 160px - env(safe-area-inset-bottom)));right:max(8px,env(safe-area-inset-right))}}#locateButton svg{stroke:currentColor}
 }
+
+/* hannun-map-web 0.4.51 · compact navigation · ae0521b916c0b05d338ac2fd3d222d359b23f4e1 */
+.directions-menu .directions-actions{flex-wrap:wrap;overscroll-behavior:contain;max-height:min(240px,55dvh);overflow-y:auto}
+.directions-menu .directions-actions button{min-height:44px;flex:1 0 auto}
