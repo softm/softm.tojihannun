@@ -206,6 +206,7 @@ function initMap() {
     }
   });
   map.on("singleclick", handleMapClick);
+  for (const type of ["pointerdown","wheel"]) $("#vworldMap").addEventListener(type,cancelSearchFit,{passive:true});
   window.TojiDistricts?.attach(map, {key: VWORLD_BROWSER_KEY, useJsonp: USE_VWORLD_JSONP, getParcel: () => state.records.find(item => item.id === state.selectedId)});
 
   window.setTimeout(() => {
@@ -605,7 +606,26 @@ function cleanText(value) {
   return (template.content.textContent || "").trim();
 }
 
+let searchFit, fitRevision = 0;
+function cancelSearchFit() {
+  fitRevision++;
+  searchFit?.cancel();
+}
+async function fitAddresses(results,revision) {
+  if (!map || !results.length) return;
+  const {createResultFit} = await import("./explore-0.4.47.js");
+  if (revision !== fitRevision) return;
+  searchFit ??= createResultFit($("#vworldMap"), ({center,zoom}) => {
+    const view = map.getView();
+    view.cancelAnimations();
+    view.setCenter(fromLonLat([center.lng,center.lat]));
+    view.setZoom(zoom);
+  }, {minZoom:6,maxZoom:18,padding:140});
+  searchFit.request(results.map(r => ({lat:r.lat,lng:r.lon})));
+}
 async function performSearch(query) {
+  cancelSearchFit();
+  const revision = fitRevision;
   const value = query.trim();
   if (value.length < 2) {
     showToast("주소나 지번을 두 글자 이상 입력해 주세요.");
@@ -616,6 +636,7 @@ async function performSearch(query) {
     const results = await searchVWorld(value, state.searchMode);
     state.searchResults = results.filter((item) => Number.isFinite(item.lon) && Number.isFinite(item.lat));
     renderSuggestions(state.searchResults);
+    void fitAddresses(state.searchResults,revision).catch(() => {});
     if (!state.searchResults.length) showToast("검색 결과가 없어요. 주소·지번·건물명을 다시 확인해 주세요.");
     return state.searchResults.length > 0;
   } catch (error) {
@@ -655,6 +676,7 @@ function escapeHtml(value) {
 }
 
 async function selectSearchResult(result) {
+  cancelSearchFit();
   if (!result) return;
   $("#searchInput").value = result.category === "place" ? result.title : result.address;
   $("#searchSuggestions").classList.remove("show");
@@ -2569,6 +2591,7 @@ window.visualViewport?.addEventListener("resize", syncSearchKeyboardSheet);
 window.addEventListener("resize", syncSearchKeyboardSheet);
 
 searchInputElement.addEventListener("input", () => {
+  cancelSearchFit();
   if (!searchInputElement.value.trim()) $("#searchSuggestions").classList.remove("show");
 });
 
