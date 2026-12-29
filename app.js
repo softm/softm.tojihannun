@@ -743,6 +743,8 @@ window.addEventListener("tojihannun:select-parcel-address", (event) => {
 function sharedParcelResultFromUrl() {
   const params = new URLSearchParams(window.location.search);
   if (params.get("share") !== "parcel") return null;
+  if (!params.get("lon")?.trim() || !params.get("lat")?.trim()) return null;
+  if (params.has("pnu") && !/^\d{19}$/.test(params.get("pnu"))) return null;
   const lon = Number(params.get("lon"));
   const lat = Number(params.get("lat"));
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
@@ -778,7 +780,7 @@ async function inspectParcel(lonLat, searchResult) {
   showToast("필지 정보를 확인하고 있어요.");
   try {
     const [parcelFeature, reverseAddress] = await Promise.all([
-      fetchParcelFeature(lonLat),
+      fetchParcelFeature(lonLat, searchResult?.pnu),
       searchResult ? Promise.resolve(null) : reverseGeocode(lonLat)
     ]);
     const record = addOrUpdateRecord(buildRecord(lonLat, searchResult, parcelFeature, reverseAddress));
@@ -800,7 +802,14 @@ async function inspectParcel(lonLat, searchResult) {
   }
 }
 
-async function fetchParcelFeature([lon, lat]) {
+function parcelAtPoint(features, requestedPnu) {
+  if (!Array.isArray(features)) return null;
+  if (!requestedPnu) return features[0] || null;
+  if (!/^\d{19}$/.test(requestedPnu)) return null;
+  return features.find(({properties}) => String(properties?.pnu || properties?.PNU || '') === requestedPnu) || null;
+}
+
+async function fetchParcelFeature([lon, lat], requestedPnu = '') {
   const datasets = ["LP_PA_CBND_BUBUN", "LP_PA_CBND_BONBUN"];
   const requests = datasets.map(async (dataset) => {
     const url = apiUrl("data", {
@@ -817,7 +826,7 @@ async function fetchParcelFeature([lon, lat]) {
     });
     const data = await fetchJson(url);
     const collection = data?.response?.result?.featureCollection;
-    const feature = collection?.features?.[0];
+    const feature = parcelAtPoint(collection?.features, requestedPnu);
     return feature ? {dataset, feature} : null;
   });
   const settled = await Promise.allSettled(requests);
@@ -1172,7 +1181,7 @@ async function selectRecordFromList(record) {
   openDetail(record);
   if (cachedFeature) return;
 
-  const parcelFeature = await fetchParcelFeature([record.lon, record.lat]);
+  const parcelFeature = await fetchParcelFeature([record.lon, record.lat], record.pnu);
   if (!parcelFeature?.feature || state.selectedId !== record.id) return;
   parcelFeatureCache.set(record.id, parcelFeature.feature);
   showSelectedParcel(record, parcelFeature.feature);
@@ -1196,7 +1205,7 @@ function waitForMapRender(targetMap, timeout = 5000) {
 async function captureParcelMapImage(record) {
   let rawFeature = parcelFeatureCache.get(record.id) || null;
   if (!rawFeature) {
-    const parcelFeature = await fetchParcelFeature([record.lon, record.lat]);
+    const parcelFeature = await fetchParcelFeature([record.lon, record.lat], record.pnu);
     rawFeature = parcelFeature?.feature || null;
     if (rawFeature) parcelFeatureCache.set(record.id, rawFeature);
   }
@@ -1757,7 +1766,7 @@ async function showCadastralDocument(record) {
   if (!rawFeature) {
     showToast("필지 경계를 불러오고 있어요.");
     try {
-      const parcelFeature = await fetchParcelFeature([record.lon, record.lat]);
+      const parcelFeature = await fetchParcelFeature([record.lon, record.lat], record.pnu);
       rawFeature = parcelFeature?.feature || null;
       if (rawFeature) parcelFeatureCache.set(record.id, rawFeature);
     } catch (error) {

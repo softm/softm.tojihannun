@@ -110,6 +110,24 @@
     const nav = external("현재 위치 네이버 부동산 ↗", "https://fin.land.naver.com/map"); nav.dataset.districtNaver = ""; actions.append(nav); panel.append(actions);
     panel.append(el("p", "출처: 국토교통부 공간정보 오픈플랫폼 VWorld. 후보지·공람안은 누락될 수 있습니다. 화면의 선은 편입·제척을 확정하는 자료가 아닙니다. 최신 고시 도면·조서를 확인하세요.", "district-disclaimer"));
     wrap.append(panel); document.body.append(wrap);
+    const sheet = document.getElementById('mainSheet');
+    if (sheet) {
+      let frame;
+      const position = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const sheetTop = Math.min(innerHeight, sheet.getBoundingClientRect().top);
+          const rail = document.getElementById('zoomOut')?.getBoundingClientRect();
+          const top = Math.max(76, Math.min(452, sheetTop - 56));
+          wrap.style.setProperty('--district-top', top+'px');
+          wrap.classList.toggle('beside-rail', Boolean(rail && top < rail.bottom + 8));
+        });
+      };
+      new ResizeObserver(position).observe(sheet);
+      new MutationObserver(position).observe(sheet,{attributes:true,attributeFilter:['style','class']});
+      sheet.addEventListener('transitionend',position);
+      window.addEventListener('resize',position);position();
+    }
     document.addEventListener("pointerdown", event => {
       if (!panel.hidden && !wrap.contains(event.target)) {
         panel.hidden = true; settings.setAttribute("aria-expanded", "false");

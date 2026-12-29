@@ -149,5 +149,5 @@ test("내 위치 정보와 기존 현위치·확대축소 컨트롤은 독립적
   // The two GPS handlers must remain independent.
   assert.match(app, /\$\("#locateButton"\)\.addEventListener\("click"/);
   assert.match(app, /\$\("#onSiteInfoButton"\)\.addEventListener\("click"/);
-  assert.match(districtCss, /\.district-controls \{ top: 452px; right: 13px; \}/);
+  assert.match(districtCss, /\.district-controls \{ top: var\(--district-top, 38dvh\); right: 13px; \}/);
 });
