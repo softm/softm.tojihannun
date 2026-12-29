@@ -42,6 +42,7 @@ body:has(#detailSheet.open) .district-controls { display: none; }
 
 /* Keep district tools above the separate locate/zoom rail. */
 @media (max-width: 720px) {
-  .district-controls { top: 452px; right: 13px; }
-  .district-panel { top: 500px; }
+  .district-controls { top: var(--district-top, 38dvh); right: 13px; }
+  .district-controls.beside-rail { right: 70px; }
+  .district-panel { top: max(64px,env(safe-area-inset-top)); right: 12px; width: min(330px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 88px); z-index: 2; }
 }

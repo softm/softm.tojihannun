@@ -26,7 +26,7 @@ test("지적도는 앱 경계를 표시하고 원문이 없는 서류는 주소 
 
   assert.match(app, /data-document-action="cadastral"/);
   assert.match(app, /async function showCadastralDocument\([\s\S]*?setMapMode\("cadastral"\)/);
-  assert.match(app, /fetchParcelFeature\(\[record\.lon, record\.lat\]\)/);
+  assert.match(app, /fetchParcelFeature\(\[record\.lon, record\.lat\], record\.pnu\)/);
   assert.match(app, /data-document-action="copy-address"/);
   assert.match(app, /등기소 검색용 주소를 복사했어요/);
 });
