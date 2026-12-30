@@ -36,6 +36,7 @@ const publicFiles = [
   "link-actions-0.4.46.js",
   "region-fallback-0.4.56.js",
   "location-help-0.4.55.js",
+  "required-filter-0.4.64.js",
   "app.js",
   "styles.css",
   "market-data.js",
