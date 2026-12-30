@@ -22,7 +22,7 @@ test("모바일 검색 키보드가 열리면 메인 패널을 화면 아래로 
   const app = read("app.js");
 
   assert.match(html, /styles\.css\?v=20261202\.1/);
-  assert.match(html, /app\.js\?v=20261202\.1/);
+  assert.match(html, /app\.js\?v=20261230-filter-map/);
   assert.match(css, /\.sheet\.keyboard-hidden \{ --sheet-drag-offset: calc\(100% \+ env\(safe-area-inset-bottom\) \+ 12px\);[^}]*pointer-events: none/);
   assert.match(app, /function setSearchKeyboardSheetHidden\(hidden\)/);
   assert.match(app, /mainSheetElement\.classList\.toggle\("keyboard-hidden", shouldHide\)/);
@@ -102,7 +102,7 @@ test("같은 법정동 비교 거래는 공개 지번만 정확한 필지 검색
   const market = read("market-data.js");
   const app = read("app.js");
 
-  assert.match(html, /app\.js\?v=20261202\.1/);
+  assert.match(html, /app\.js\?v=20261230-filter-map/);
   assert.match(ui, /data-open-parcel-index/);
   assert.match(ui, /role="button" tabindex="0"/);
   assert.match(market, /tojihannun:select-parcel-address/);
