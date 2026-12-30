@@ -24,5 +24,6 @@ jobs:
           node --check app.js
           node checks/parcel-filter.mjs
           npm ci
+          npm test
           npm run build
           cmp required-filter-0.4.64.js dist/required-filter-0.4.64.js
