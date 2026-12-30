@@ -1151,13 +1151,9 @@ function addOrUpdateRecord(record) {
 }
 
 function showSelectedParcel(record, rawFeature) {
-  markerSource.clear();
-  const marker = new Feature({
-    geometry: new Point(fromLonLat([record.lon, record.lat])),
-    label: record.number || "필지",
-    recordId: record.id
-  });
-  markerSource.addFeature(marker);
+  // A late geometry response cannot reintroduce a filtered parcel.
+  if (!getFilteredRecords().some(row => row.id === record.id)) return;
+  selectionLayer?.setVisible(true);
   selectionSource.clear();
 
   if (rawFeature?.geometry) {
@@ -2225,8 +2221,32 @@ function getFilteredRecords() {
   return state.records.filter((record) => record.type === state.filter);
 }
 
+function syncParcelMarkers(records) {
+  const ids = new Set(records.map(row => row.id));
+  const selection = selectionSource.getFeatures()[0];
+  selectionLayer?.setVisible(!selection || ids.has(selection.get("recordId")));
+  const remaining = new Map(records.map(row => [row.id, row]));
+  for (const feature of markerSource.getFeatures()) {
+    const id = feature.get("recordId");
+    const record = remaining.get(id);
+    if (!record) markerSource.removeFeature(feature);
+    else {
+      feature.getGeometry().setCoordinates(fromLonLat([record.lon, record.lat]));
+      feature.set("label", record.number || "필지");
+      remaining.delete(id);
+    }
+  }
+  for (const record of remaining.values()) {
+    markerSource.addFeature(new Feature({
+      geometry: new Point(fromLonLat([record.lon, record.lat])),
+      label: record.number || "필지", recordId: record.id
+    }));
+  }
+}
+
 function render() {
   const records = getFilteredRecords();
+  syncParcelMarkers(records);
   $("#resultCount").textContent = records.length;
   $("#landList").classList.toggle("list-view", state.view === "list");
   const cards = records.map((record) => `

@@ -21,6 +21,8 @@ jobs:
           node-version: '22'
       - name: Verify Pages output
         run: |
+          node --check app.js
+          node checks/parcel-filter.mjs
           npm ci
           npm run build
           cmp required-filter-0.4.64.js dist/required-filter-0.4.64.js
