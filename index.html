@@ -681,5 +681,17 @@
     <script defer src="./districts.js?v=20261120.1"></script>
     <script type="module" src="./account.js?v=20261119.1"></script>
     <script src="./hannun-pwa.js" defer></script>
-  </body>
+  <script type="module">
+import {mountHannunFilter} from "./required-filter-0.4.64.js";
+const row=document.querySelector('.filter-row[aria-label="토지 필터"]')
+const chips=[...row.querySelectorAll('[data-filter]')]
+const filter=mountHannunFilter({host:row,title:'토지 필터',
+ fields:[{key:'kind',label:'토지 구분',initial:'all',options:chips.map(b=>[b.dataset.filter,b.textContent])}],
+ read:()=>({kind:chips.find(b=>b.classList.contains('active'))?.dataset.filter||'all'}),
+ apply:({kind})=>chips.find(b=>b.dataset.filter===kind)?.click()
+})
+row.prepend(filter.entry)
+new MutationObserver(filter.refresh).observe(row,{subtree:true,attributes:true,attributeFilter:['class']})
+</script>
+</body>
 </html>
